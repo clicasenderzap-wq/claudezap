@@ -234,14 +234,18 @@ async function sendOne({ messageId, accountId: jobAccountId, phone }) {
     return;
   }
 
-  // Números que podem enviar: os escolhidos para a campanha (nunca um chip fora dela),
-  // começando pelo número atribuído à mensagem; os marcados como restritos vão por último
+  // Números que podem enviar (os marcados como restritos vão por último):
+  //  - campanha: só os números dela (nunca um chip fora dela), começando pelo número da mensagem
+  //  - mensagem avulsa com número escolhido (envio individual, agendamento, bot): só esse número
+  //  - mensagem avulsa sem número escolhido: qualquer número conectado
   const campaignAccountIds = Array.isArray(campaign?.account_ids) && campaign.account_ids.length ? campaign.account_ids : null;
+  const pinnedAccountId = !campaign && message.account_id ? message.account_id : null;
+  const allowed = campaignAccountIds || (pinnedAccountId ? [pinnedAccountId] : null);
   const preferred = message.account_id || jobAccountId;
-  const allAccounts = await WhatsappAccount.findAll({ where: { user_id: ownerId }, attributes: ['id'] });
+  const allAccounts = await WhatsappAccount.findAll({ where: { user_id: ownerId }, attributes: ['id', 'label'] });
   const connected = allAccounts
     .map((a) => a.id)
-    .filter((id) => !campaignAccountIds || campaignAccountIds.includes(id))
+    .filter((id) => !allowed || allowed.includes(id))
     .filter((id) => whatsapp.getStatus(id) === 'connected')
     .sort((a, b) => (b === preferred) - (a === preferred));
   const attempts = [...connected.filter((id) => !isAccountRestricted(id)), ...connected.filter((id) => isAccountRestricted(id))];
@@ -266,7 +270,11 @@ async function sendOne({ messageId, accountId: jobAccountId, phone }) {
       require('../services/queueService').enqueueMessage(messageId, ownerId, destPhone, message.content, DEFER_MS);
       return;
     }
-    await finalize(message, { status: 'failed', error_message: 'Nenhuma conta WhatsApp conectada' });
+    const pinned = pinnedAccountId ? allAccounts.find((a) => a.id === pinnedAccountId) : null;
+    await finalize(message, {
+      status: 'failed',
+      error_message: pinned ? `O número escolhido (${pinned.label}) não está conectado` : 'Nenhuma conta WhatsApp conectada',
+    });
     return;
   }
 

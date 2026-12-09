@@ -14,10 +14,22 @@ function applyTemplate(template, contact) {
 
 async function sendSingle(req, res) {
   try {
-    const { contact_id, phone: rawPhone, content, media_url, media_type, media_filename } = req.body;
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) return res.status(422).json({ errors: errors.array() });
+
+    const { contact_id, phone: rawPhone, content, media_url, media_type, media_filename, account_id } = req.body;
 
     if (!content?.trim()) return res.status(422).json({ error: 'Mensagem obrigatória' });
     if (!contact_id && !rawPhone) return res.status(422).json({ error: 'Informe o contato ou número de telefone' });
+
+    // Número escolhido pelo usuário (opcional): a mensagem só sai por ele
+    let accountId = null;
+    if (account_id) {
+      const { WhatsappAccount } = require('../models');
+      const account = await WhatsappAccount.findOne({ where: { id: account_id, user_id: req.user.id }, attributes: ['id'] });
+      if (!account) return res.status(400).json({ error: 'Número de envio inválido' });
+      accountId = account.id;
+    }
 
     // Modo contato (envio único)
     if (contact_id) {
@@ -29,6 +41,7 @@ async function sendSingle(req, res) {
         user_id: req.user.id,
         contact_id: contact.id,
         to_phone: null,
+        account_id: accountId,
         content: applyTemplate(content, contact),
         status: 'queued',
         ...(media_url && { media_url, media_type, media_filename }),
@@ -58,6 +71,7 @@ async function sendSingle(req, res) {
         user_id: req.user.id,
         contact_id: null,
         to_phone: phone,
+        account_id: accountId,
         content: applyTemplate(content, templateContact),
         status: 'queued',
         ...(media_url && { media_url, media_type, media_filename }),
@@ -213,29 +227,29 @@ async function scheduleMessage(req, res) {
     if (scheduledDate <= new Date()) return res.status(400).json({ error: 'A data de agendamento deve ser no futuro' });
 
     const { WhatsappAccount } = require('../models');
-    const whatsapp = require('../services/whatsappService');
 
-    let account = null;
+    // Número escolhido fica gravado e a mensagem só sai por ele; "Automático" usa qualquer
+    // número conectado na hora do envio
+    let chosen = null;
     if (account_id) {
-      account = await WhatsappAccount.findOne({ where: { id: account_id, user_id: req.user.id } });
+      chosen = await WhatsappAccount.findOne({ where: { id: account_id, user_id: req.user.id } });
     }
-    if (!account) {
-      const all = await WhatsappAccount.findAll({ where: { user_id: req.user.id } });
-      account = all.find((a) => whatsapp.getStatus(a.id) === 'connected') || all[0];
+    if (!chosen) {
+      const all = await WhatsappAccount.findAll({ where: { user_id: req.user.id }, attributes: ['id'] });
+      if (!all.length) return res.status(400).json({ error: 'Nenhuma conta WhatsApp encontrada' });
     }
-    if (!account) return res.status(400).json({ error: 'Nenhuma conta WhatsApp encontrada' });
 
     const msg = await Message.create({
       user_id: req.user.id,
       contact_id: contact.id,
-      account_id: account.id,
+      account_id: chosen ? chosen.id : null,
       content: applyTemplate(content, contact),
       status: 'queued',
       scheduled_for: scheduledDate,
       ...(media_url && { media_url, media_type, media_filename }),
     });
 
-    const jobId = await enqueueScheduled(msg.id, req.user.id, account.id, contact.phone, msg.content, scheduledDate);
+    const jobId = await enqueueScheduled(msg.id, req.user.id, chosen ? chosen.id : null, contact.phone, msg.content, scheduledDate);
     await msg.update({ queue_job_id: String(jobId) });
 
     res.status(201).json(msg);

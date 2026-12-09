@@ -49,9 +49,21 @@ export default function MessagesPage() {
   const { data: history, isLoading } = useQuery({
     queryKey: ['messages', histPage],
     queryFn: () => api.get('/messages', { params: { page: histPage, limit: 20 } }).then((r) => r.data),
-    refetchInterval: (data: any) =>
-      data?.data?.some((m: any) => m.status === 'queued') ? 4000 : false,
+    // Atualiza a cada 4s enquanto houver mensagem na fila ou recém-enviada aguardando a confirmação de entrega
+    refetchInterval: (query) => {
+      const rows: any[] = (query.state.data as any)?.data ?? [];
+      const recent = Date.now() - 2 * 60_000;
+      const waiting = rows.some((m) =>
+        m.status === 'queued' || (m.status === 'sent' && m.sent_at && new Date(m.sent_at).getTime() > recent));
+      return waiting ? 4000 : false;
+    },
   });
+
+  const accountLabel = (id: string | null | undefined) => {
+    if (!id) return null;
+    const acc = (waAccounts as any[]).find((a) => a.id === id);
+    return acc ? acc.label || acc.phone || 'número' : 'número removido';
+  };
 
   const {
     register,
@@ -170,10 +182,11 @@ export default function MessagesPage() {
                 <button
                   type="button"
                   onClick={() => setSelectedAccountId('')}
+                  aria-pressed={selectedAccountId === ''}
                   className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-sm font-medium transition-colors ${
                     selectedAccountId === ''
-                      ? 'bg-primary-600 border-primary-600 text-white shadow-sm'
-                      : 'bg-white border-gray-200 text-gray-600 hover:border-primary-300 hover:text-gray-900'
+                      ? 'bg-brand-600 border-brand-600 text-white shadow-sm'
+                      : 'bg-white border-gray-200 text-gray-600 hover:border-brand-500 hover:text-gray-900'
                   }`}
                 >
                   <Smartphone size={13} />
@@ -184,25 +197,28 @@ export default function MessagesPage() {
                     key={acc.id}
                     type="button"
                     onClick={() => setSelectedAccountId(acc.id)}
+                    aria-pressed={selectedAccountId === acc.id}
                     className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-sm font-medium transition-colors ${
                       selectedAccountId === acc.id
-                        ? 'bg-primary-600 border-primary-600 text-white shadow-sm'
-                        : 'bg-white border-gray-200 text-gray-600 hover:border-primary-300 hover:text-gray-900'
+                        ? 'bg-brand-600 border-brand-600 text-white shadow-sm'
+                        : 'bg-white border-gray-200 text-gray-600 hover:border-brand-500 hover:text-gray-900'
                     }`}
                   >
                     <Smartphone size={13} />
                     <span>{acc.label}</span>
                     {acc.phone && (
-                      <span className={`text-xs ${selectedAccountId === acc.id ? 'text-primary-100' : 'text-gray-400'}`}>
+                      <span className={`text-xs ${selectedAccountId === acc.id ? 'text-brand-100' : 'text-gray-400'}`}>
                         +{acc.phone}
                       </span>
                     )}
                   </button>
                 ))}
               </div>
-              {selectedAccountId === '' && (
-                <p className="text-xs text-gray-400 mt-1">O sistema vai escolher automaticamente um número disponível.</p>
-              )}
+              <p className="text-xs text-gray-400 mt-1">
+                {selectedAccountId === ''
+                  ? 'O sistema vai escolher automaticamente um número disponível.'
+                  : `A mensagem vai sair somente pelo ${accountLabel(selectedAccountId)}.`}
+              </p>
             </div>
           )}
 
@@ -340,10 +356,17 @@ export default function MessagesPage() {
                     </p>
                   )}
                   {m.status === 'queued' && !m.campaign_id && (
-                    <p className="text-xs text-gray-400 mt-1">Aguardando envio</p>
+                    <p className="text-xs text-gray-400 mt-1">
+                      Aguardando envio{m.account_id ? ` · pelo ${accountLabel(m.account_id)}` : ''}
+                    </p>
+                  )}
+                  {(m.status === 'sent' || m.status === 'delivered') && m.account_id && (
+                    <p className="text-xs text-gray-400 mt-1">via {accountLabel(m.account_id)}</p>
                   )}
                 </td>
-                <td className="px-4 py-3 text-gray-500 text-xs whitespace-nowrap">{formatDate(m.created_at)}</td>
+                <td className="px-4 py-3 text-gray-500 text-xs whitespace-nowrap">
+                  {formatDate(m.sent_at ?? m.createdAt ?? m.created_at)}
+                </td>
                 <td className="px-4 py-3">
                   {(m.status === 'failed' || m.status === 'queued') && !m.campaign_id && (m.contact_id || m.to_phone) && (
                     <button

@@ -9,6 +9,7 @@ router.delete('/:id/cancel', ctrl.cancelScheduled);
 
 router.post('/send', [
   body('contact_id').optional().isUUID(),
+  body('account_id').optional().isUUID(),
   body('content').notEmpty().trim(),
 ], ctrl.sendSingle);
 
