@@ -16,6 +16,8 @@ async function loadBaileys() {
     useMultiFileAuthState: m.useMultiFileAuthState,
     DisconnectReason: m.DisconnectReason,
     fetchLatestBaileysVersion: m.fetchLatestBaileysVersion,
+    isLidUser: m.isLidUser,
+    isPnUser: m.isPnUser,
   };
 }
 
@@ -24,6 +26,7 @@ class WAManager extends EventEmitter {
     super();
     this.userDataPath = userDataPath;
     this._sessions = new Map(); // accountId → { socket, phone }
+    this._closing = new WeakSet(); // sockets encerrados de propósito — não reconectar
   }
 
   _sessionPath(accountId) {
@@ -50,7 +53,7 @@ class WAManager extends EventEmitter {
       // Socket travado sem conexão — destrói e recria
       console.log(`[WA] ${accountId}: socket travado — reiniciando`);
       this._sessions.delete(accountId);
-      try { existing.socket?.end(undefined); } catch {}
+      if (existing.socket) await this._endSocket(existing.socket);
     }
 
     await this._createSocket(accountId, 0);
@@ -62,21 +65,20 @@ class WAManager extends EventEmitter {
 
     const { makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion } = await loadBaileys();
 
+    // Sem versão definida, a biblioteca usa a versão do WhatsApp Web embutida nela (atualizada a cada release)
     let version;
     try {
-      const result = await fetchLatestBaileysVersion();
-      version = result.version;
+      ({ version } = await fetchLatestBaileysVersion());
       console.log(`[WA] ${accountId}: versão WA: ${version.join('.')}`);
-    } catch {
-      version = [2, 3000, 1015901307];
-      console.warn(`[WA] ${accountId}: usando versão fallback`);
+    } catch (e) {
+      console.warn(`[WA] ${accountId}: versão do WhatsApp Web indisponível, usando a da biblioteca: ${e.message}`);
     }
 
     const { state, saveCreds } = await useMultiFileAuthState(sessionPath);
 
     // Configuração mínima e confiável — sem opções que possam causar incompatibilidade
     const socket = makeWASocket({
-      version,
+      ...(version ? { version } : {}),
       auth: state,
       logger,
       browser: ['Clica Aí', 'Desktop', '1.0.0'],
@@ -108,6 +110,10 @@ class WAManager extends EventEmitter {
       }
 
       if (connection === 'close') {
+        if (this._closing.has(socket)) {
+          console.log(`[WA] ${accountId}: conexão encerrada pelo app`);
+          return;
+        }
         const statusCode = lastDisconnect?.error?.output?.statusCode;
         const loggedOut = statusCode === DisconnectReason.loggedOut;
         console.log(`[WA] ${accountId}: desconectado código=${statusCode} logout=${loggedOut}`);
@@ -131,45 +137,61 @@ class WAManager extends EventEmitter {
 
     socket.ev.on('creds.update', saveCreds);
 
-    socket.ev.on('messages.upsert', ({ messages, type }) => {
+    socket.ev.on('messages.upsert', async ({ messages, type }) => {
       if (type !== 'notify') return;
       for (const msg of messages) {
         if (msg.key.fromMe) continue;
         const jid = msg.key.remoteJid ?? '';
-        if (jid.endsWith('@g.us') || jid.endsWith('@broadcast')) continue;
-        const from = jid.split('@')[0];
+        if (jid.endsWith('@g.us') || jid.endsWith('@broadcast') || jid.endsWith('@newsletter')) continue;
         const text =
           msg.message?.conversation ||
           msg.message?.extendedTextMessage?.text ||
           msg.message?.imageMessage?.caption ||
           msg.message?.videoMessage?.caption ||
           null;
-        if (from && text) {
-          this.emit('message', { accountId, from, text, isSync: false });
+        if (!text) continue;
+        const from = await this._phoneFromJid(socket, jid, msg.key.remoteJidAlt);
+        if (!from) {
+          console.warn(`[WA] ${accountId}: mensagem de ${jid} sem número de telefone conhecido — ignorada`);
+          continue;
         }
+        this.emit('message', { accountId, from, text, isSync: false });
       }
     });
 
-    // Delivery receipts: status >= 3 means delivered to recipient's device
-    // Baileys MessageStatus: 1=PENDING, 2=SERVER_ACK, 3=DELIVERY_ACK, 4=READ, 5=PLAYED
-    socket.ev.on('messages.update', (updates) => {
-      for (const update of updates) {
-        if (!update.key?.fromMe) continue;
-        const msgId = update.key?.id;
-        const status = update.update?.status;
-        if (msgId && status !== undefined && status >= 3) {
-          this.emit('message_delivered', { accountId, msgId });
-        }
+    socket.ev.on('messages.update', (updates) => this._onMessagesUpdate(accountId, updates));
+  }
+
+  // Baileys MessageStatus: 0=ERROR, 1=PENDING, 2=SERVER_ACK, 3=DELIVERY_ACK, 4=READ, 5=PLAYED
+  // ERROR chega quando o WhatsApp recusa a mensagem depois de aceitá-la (ex: 463 = número restrito
+  // para iniciar conversas novas); sem esse aviso ela ficaria como "Enviado" para sempre.
+  _onMessagesUpdate(accountId, updates) {
+    for (const update of updates) {
+      if (!update.key?.fromMe) continue;
+      const msgId = update.key?.id;
+      const status = update.update?.status;
+      if (!msgId || status === undefined || status === null) continue;
+      if (status >= 3) {
+        this.emit('message_delivered', { accountId, msgId });
+      } else if (status === 0) {
+        const code = update.update?.messageStubParameters?.[0];
+        this.emit('message_failed', { accountId, msgId, code: code != null ? String(code) : null });
       }
-    });
+    }
   }
 
   async disconnect(accountId) {
     const session = this._sessions.get(accountId);
     this._sessions.delete(accountId);
-    if (session?.socket) {
-      try { session.socket.end(undefined); } catch {}
-    }
+    if (session?.socket) await this._endSocket(session.socket);
+  }
+
+  // Na Baileys 7 o end() é assíncrono — um erro nele não pode virar rejeição sem tratamento no app
+  async _endSocket(socket) {
+    this._closing.add(socket);
+    try {
+      await socket.end(undefined);
+    } catch {}
   }
 
   async disconnectAll() {
@@ -182,20 +204,35 @@ class WAManager extends EventEmitter {
     return s.phone ? 'connected' : 'connecting';
   }
 
+  // Conversas podem chegar endereçadas por LID (identificador interno do WhatsApp) em vez do número;
+  // o backend reconhece contatos e pedidos de SAIR pelo número de telefone
+  async _phoneFromJid(socket, jid, altJid) {
+    const { isLidUser, isPnUser } = await loadBaileys();
+    const digits = (j) => j.split('@')[0].split(':')[0];
+    if (isPnUser(jid)) return digits(jid);
+    if (altJid && isPnUser(altJid)) return digits(altJid);
+    if (isLidUser(jid)) {
+      const pn = await socket.signalRepository?.lidMapping?.getPNForLID(jid).catch(() => null);
+      if (pn) return digits(pn);
+    }
+    return null;
+  }
+
   async _resolveJid(session, phone) {
     const clean = String(phone).replace(/\D/g, '');
     const candidate = `${clean}@s.whatsapp.net`;
+    let results;
     try {
-      const [info] = await session.socket.onWhatsApp(candidate);
-      if (info?.exists && info.jid) return info.jid;
-      // Número não está no WhatsApp
-      if (info && !info.exists) throw new Error(`Número ${clean} não está registrado no WhatsApp`);
+      results = await session.socket.onWhatsApp(candidate);
     } catch (e) {
-      if (e.message.includes('não está registrado')) throw e;
-      // Falha na verificação — tenta enviar assim mesmo com JID padrão
+      // Falha na consulta (não na resposta) — tenta enviar assim mesmo com o JID padrão
       console.warn(`[WA] onWhatsApp falhou para ${clean}, usando JID padrão: ${e.message}`);
+      return candidate;
     }
-    return candidate;
+    // A consulta só devolve números que existem no WhatsApp: lista vazia = número sem WhatsApp
+    const info = results?.find((r) => r?.exists && r.jid);
+    if (!info) throw new Error(`Número ${clean} não está registrado no WhatsApp`);
+    return info.jid;
   }
 
   async sendText(accountId, phone, text) {

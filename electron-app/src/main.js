@@ -373,6 +373,10 @@ function initConnection() {
     wsClient.send({ type: 'message_delivered', accountId, msgId });
   });
 
+  waManager.on('message_failed', ({ accountId, msgId, code }) => {
+    wsClient.send({ type: 'message_failed', accountId, msgId, code });
+  });
+
   wsClient.connect();
 }
 

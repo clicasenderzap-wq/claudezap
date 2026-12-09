@@ -226,6 +226,7 @@ class DesktopService extends EventEmitter {
             const wasQueued = m.status === 'queued';
             await m.update({ status: 'delivered' });
             console.log(`[Desktop] entrega confirmada: wa_id=${msg.msgId}`);
+            require('../workers/messageWorker').markAccountDelivered(msg.accountId);
             // Confirmação atrasada de um envio anterior: a pessoa já recebeu — cancela o reenvio pendente
             if (wasQueued) {
               require('./queueService').cancelJob(m.id);
@@ -235,6 +236,11 @@ class DesktopService extends EventEmitter {
           .catch((e) => console.error('[Desktop] erro ao registrar entrega:', e.message));
         break;
       }
+
+      case 'message_failed':
+        require('../workers/messageWorker').handleRejectedMessage(msg.accountId, msg.msgId, msg.code)
+          .catch((e) => console.error('[Desktop] erro ao registrar recusa do WhatsApp:', e.message));
+        break;
 
       case 'ping': {
         const session = this._sessions.get(userId);

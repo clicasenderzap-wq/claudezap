@@ -19,30 +19,58 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const _inFlight = new Set();
 
 // Per-account restriction tracker (resets on server restart — intencionalmente em memória)
-// Quando uma conta acumula falhas consecutivas, ela é marcada como restrita e vai para o fim
-// da fila de tentativas. Após 30min sem falhas, a restrição é removida.
-const _accountStats = new Map(); // accountId -> { consecutiveFails, lastFailAt }
+// Dois sinais marcam um número como possivelmente restrito (ele vai para o fim da fila de tentativas):
+//  - 5 falhas seguidas ao enviar (zera quando um envio é aceito)
+//  - 3 recusas 463 do WhatsApp ("restrito para iniciar conversas novas"). Elas chegam depois
+//    de o envio ser aceito, então só zeram quando uma mensagem do número é entregue.
+// Após 30min sem novos sinais, a marcação cai.
+const _accountStats = new Map(); // accountId -> { consecutiveFails, rejections, lastFailAt }
 const RESTRICTION_THRESHOLD = 5;
+const REJECTION_THRESHOLD = 3;
 const RESTRICTION_LIFT_MS = 30 * 60 * 1000;
 const DEFER_MS = 3 * 60 * 1000;
 
+function accountStats(accountId) {
+  if (!_accountStats.has(accountId)) _accountStats.set(accountId, { consecutiveFails: 0, rejections: 0, lastFailAt: 0 });
+  return _accountStats.get(accountId);
+}
+
 function markAccountFail(accountId) {
-  const s = _accountStats.get(accountId) || { consecutiveFails: 0, lastFailAt: 0 };
+  const s = accountStats(accountId);
   s.consecutiveFails++;
   s.lastFailAt = Date.now();
-  _accountStats.set(accountId, s);
   if (s.consecutiveFails === RESTRICTION_THRESHOLD) {
     console.warn(`[Worker] conta ${accountId.slice(0, 8)} com ${s.consecutiveFails} falhas consecutivas — marcada como possível restrição`);
   }
 }
 
+function markAccountRejected(accountId) {
+  const s = accountStats(accountId);
+  s.rejections++;
+  s.lastFailAt = Date.now();
+  if (s.rejections === REJECTION_THRESHOLD) {
+    console.warn(`[Worker] conta ${accountId.slice(0, 8)} com ${s.rejections} recusas 463 do WhatsApp — restrita para contatos novos`);
+  }
+}
+
 function markAccountSuccess(accountId) {
+  const s = _accountStats.get(accountId);
+  if (!s) return;
+  s.consecutiveFails = 0;
+  if (!s.rejections) _accountStats.delete(accountId);
+}
+
+function markAccountDelivered(accountId) {
   _accountStats.delete(accountId);
+}
+
+function isFlagged(s) {
+  return s.consecutiveFails >= RESTRICTION_THRESHOLD || s.rejections >= REJECTION_THRESHOLD;
 }
 
 function isAccountRestricted(accountId) {
   const s = _accountStats.get(accountId);
-  if (!s || s.consecutiveFails < RESTRICTION_THRESHOLD) return false;
+  if (!s || !isFlagged(s)) return false;
   if (Date.now() - s.lastFailAt > RESTRICTION_LIFT_MS) {
     _accountStats.delete(accountId);
     return false;
@@ -54,8 +82,8 @@ function getRestrictedAccounts() {
   const now = Date.now();
   const result = [];
   for (const [id, s] of _accountStats.entries()) {
-    if (s.consecutiveFails >= RESTRICTION_THRESHOLD && now - s.lastFailAt <= RESTRICTION_LIFT_MS) {
-      result.push({ accountId: id, consecutiveFails: s.consecutiveFails, lastFailAt: s.lastFailAt });
+    if (isFlagged(s) && now - s.lastFailAt <= RESTRICTION_LIFT_MS) {
+      result.push({ accountId: id, consecutiveFails: s.consecutiveFails, rejections: s.rejections, lastFailAt: s.lastFailAt });
     }
   }
   return result;
@@ -314,5 +342,42 @@ async function sendOne({ messageId, accountId: jobAccountId, phone }) {
   console.log(`[Worker] ✓ msg ${messageId} → ${destPhone} via ${usedAccountId.slice(0, 8)}`);
 }
 
+const REJECTION_TEXT = {
+  '463': 'WhatsApp recusou: este número está restrito para iniciar conversas novas (código 463)',
+  '479': 'WhatsApp recusou a mensagem (código 479 — sessão do aparelho desatualizada)',
+};
+
+// O WhatsApp aceitou o envio e depois recusou a mensagem (o aviso chega pelo app Clica Aí).
+// Sem isso ela ficaria como "Enviado" para sempre, sem nunca chegar.
+async function handleRejectedMessage(accountId, waMessageId, code) {
+  if (!accountId || !waMessageId) return;
+  // O aviso costuma chegar logo após o envio: espera o registro do envio ser gravado
+  let message = null;
+  for (let i = 0; i < 4 && !message; i++) {
+    if (i) await sleep(1500);
+    message = await Message.findOne({ where: { wa_message_id: waMessageId, account_id: accountId } });
+  }
+  if (!message || message.status !== 'sent') return;
+
+  const reason = REJECTION_TEXT[code] || `WhatsApp recusou a mensagem${code ? ` (código ${code})` : ''}`;
+  await finalize(message, { status: 'failed', error_message: reason });
+  console.warn(`[Worker] msg ${message.id} recusada pelo WhatsApp via ${accountId.slice(0, 8)} — código ${code ?? '?'}`);
+  if (code === '463') markAccountRejected(accountId);
+  if (!message.campaign_id) return;
+
+  await Campaign.decrement('sent_count', { where: { id: message.campaign_id } }).catch(() => {});
+  await handleCampaignFailure(message);
+  const campaign = await Campaign.findByPk(message.campaign_id, { attributes: ['id', 'status', 'account_ids'] });
+  if (!campaign || !scheduler().ACTIVE_STATUSES.includes(campaign.status)) return;
+  const ids = Array.isArray(campaign.account_ids) && campaign.account_ids.length ? campaign.account_ids : [accountId];
+  const connected = ids.filter((id) => whatsapp.getStatus(id) === 'connected');
+  if ((connected.length ? connected : ids).every((id) => isAccountRestricted(id))) {
+    await pauseCampaign(
+      campaign.id,
+      'Pausada automaticamente: o WhatsApp está recusando as mensagens para contatos novos (números da campanha restritos). Continuar enviando piora a restrição. Aguarde algumas horas, remova o número restrito ou adicione outro e clique em Retomar.'
+    );
+  }
+}
+
 console.log('[Worker] message worker carregado (setTimeout queue)');
-module.exports = { processJob, getRestrictedAccounts, isAccountRestricted };
+module.exports = { processJob, getRestrictedAccounts, isAccountRestricted, handleRejectedMessage, markAccountDelivered };
