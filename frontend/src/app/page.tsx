@@ -1272,9 +1272,13 @@ export default function LandingPage() {
             <div className="pt-8 text-center text-xs text-gray-600 leading-relaxed">
               © {new Date().getFullYear()} Clica Aí — Empresa da Clica Rede e Marketing — Todos os Direitos Reservados
               <br />
-              CNPJ 30.925.376/0001-78 ·{' '}
-              <a href={WA_INFO} target="_blank" rel="noopener noreferrer" className="hover:text-gray-400 transition-colors">
-                Fale conosco via WhatsApp
+              <span className="whitespace-nowrap">CNPJ 68.024.585/0001-13</span> ·{' '}
+              <span className="whitespace-nowrap">Rua B, 85 — Pitangueiras</span> —{' '}
+              <span className="whitespace-nowrap">Botelhos/MG — CEP 37.720-000</span>
+              <br />
+              Telefone e WhatsApp:{' '}
+              <a href={WA_INFO} target="_blank" rel="noopener noreferrer" className="whitespace-nowrap hover:text-gray-400 transition-colors">
+                (35) 99915-3639
               </a>
             </div>
           </div>

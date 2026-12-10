@@ -6,7 +6,7 @@ export const metadata = {
 };
 
 export default function PrivacidadePage() {
-  const updated = '22 de abril de 2026';
+  const updated = '10 de dezembro de 2026';
   return (
     <div className="min-h-screen bg-gray-50">
       <div className="max-w-3xl mx-auto px-6 py-12">
@@ -23,7 +23,7 @@ export default function PrivacidadePage() {
           <section className="space-y-3">
             <h2 className="text-base font-bold text-gray-900">1. Quem Somos — Controlador de Dados</h2>
             <p>
-              <strong>Clica Rede e Marketing</strong>, CNPJ 30.925.376/0001-78, é a Controladora dos dados pessoais
+              <strong>Clica Rede e Marketing</strong>, CNPJ 68.024.585/0001-13, é a Controladora dos dados pessoais
               coletados nesta Plataforma, responsável pelas decisões sobre o tratamento dos dados de acordo com a
               Lei Geral de Proteção de Dados (LGPD).
             </p>
@@ -217,8 +217,14 @@ export default function PrivacidadePage() {
         </div>
 
         <div className="text-center mt-8 space-y-2">
-          <p className="text-xs text-gray-400">
-            Clica Aí — Clica Rede e Marketing — CNPJ 30.925.376/0001-78 · {updated}
+          <p className="text-xs text-gray-400 leading-relaxed">
+            Clica Aí — Clica Rede e Marketing — <span className="whitespace-nowrap">CNPJ 68.024.585/0001-13</span> ·{' '}
+            <span className="whitespace-nowrap">{updated}</span>
+            <br />
+            <span className="whitespace-nowrap">Rua B, 85 — Pitangueiras</span> —{' '}
+            <span className="whitespace-nowrap">Botelhos/MG — CEP 37.720-000</span>
+            <br />
+            Telefone e WhatsApp: <span className="whitespace-nowrap">(35) 99915-3639</span>
           </p>
           <Link href="/termos" className="text-xs text-brand-600 hover:underline">Ver Termos de Uso</Link>
         </div>
