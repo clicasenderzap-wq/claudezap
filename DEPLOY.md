@@ -68,21 +68,21 @@ Após obter a URL do Vercel:
 
 ---
 
-## 6. Domínio personalizado (clicaai.ai.br)
+## 6. Domínio personalizado (clicaai.ia.br)
 
 ### Frontend — Vercel
 1. No painel do Vercel → seu projeto → **Settings → Domains**
-2. Adicione `clicaai.ai.br`
+2. Adicione `clicaai.ia.br`
 3. Vercel vai mostrar os registros DNS a configurar
 
 ### Backend — Render
 1. No painel do Render → seu serviço → **Settings → Custom Domains**
-2. Adicione `api.clicaai.ai.br`
+2. Adicione `api.clicaai.ia.br`
 3. Render vai mostrar o registro CNAME a configurar
 
 ### DNS — Hostinger
 1. Acesse [hpanel.hostinger.com](https://hpanel.hostinger.com)
-2. Vá em **Domínios → clicaai.ai.br → Gerenciar → DNS / Nameservers**
+2. Vá em **Domínios → clicaai.ia.br → Gerenciar → DNS / Nameservers**
 3. Adicione os registros que Vercel e Render indicarem:
 
    | Tipo | Nome | Valor |
