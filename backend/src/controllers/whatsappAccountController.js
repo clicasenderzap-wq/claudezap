@@ -1,4 +1,5 @@
 const QRCode = require('qrcode');
+const { Op } = require('sequelize');
 const whatsapp = require('../services/whatsappService');
 const { WhatsappAccount, IncomingMessage, Contact } = require('../models');
 const optout = require('../services/optoutService');
