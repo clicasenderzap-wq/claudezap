@@ -206,7 +206,7 @@ export default function PrivacidadePage() {
             <h2 className="text-base font-bold text-gray-900">12. Lei Aplicável e Foro</h2>
             <p>
               Esta Política é regida pelas leis brasileiras, especialmente pela LGPD (Lei 13.709/2018) e pelo
-              Marco Civil da Internet (Lei 12.965/2014). Foro: Comarca de <strong>Três Corações/MG</strong>.
+              Marco Civil da Internet (Lei 12.965/2014). Foro: Comarca de <strong>Botelhos/MG</strong>.
             </p>
             <p>
               Você também tem o direito de apresentar reclamações à{' '}

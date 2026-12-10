@@ -214,7 +214,7 @@ export default function TermosPage() {
               12.965/2014 (Marco Civil da Internet) e Lei 8.078/1990 (CDC).
             </p>
             <p>
-              Fica eleito o foro da Comarca de <strong>Três Corações/MG</strong> para dirimir quaisquer controvérsias
+              Fica eleito o foro da Comarca de <strong>Botelhos/MG</strong> para dirimir quaisquer controvérsias
               decorrentes destes Termos, com renúncia a qualquer outro, por mais privilegiado que seja.
             </p>
             <p>
