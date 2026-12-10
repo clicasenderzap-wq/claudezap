@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cronograma do atendimento</title>
+<style>
+  :root {
+    --ink: #17231c; --muted: #5b6b61; --line: #dde5df; --soft: #f3f7f4;
+    --brand: #15803d; --brand-soft: #e7f5ec; --brand-line: #bfe3cb;
+    --amber: #b45309; --amber-soft: #fdf3e3; --amber-line: #f0cf9c;
+    --blue: #1d4ed8; --blue-soft: #e8eefc;
+    --hol: #eef1ef; --pause: #c9d3cd;
+  }
+  @page { size: A4; }
+  * { box-sizing: border-box; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif; color: var(--ink); font-size: 10pt; line-height: 1.5; margin: 0; background: #fff; }
+  @media screen { body { max-width: 190mm; margin: 0 auto; padding: 16px; } }
+  h1 { font-size: 23pt; line-height: 1.15; margin: 0 0 6px; letter-spacing: -0.01em; text-wrap: balance; }
+  h2 { font-size: 14.5pt; margin: 18px 0 8px; padding-bottom: 5px; border-bottom: 2px solid var(--brand); break-after: avoid; }
+  h3 { font-size: 12pt; margin: 0; text-wrap: balance; }
+  p { margin: 0 0 7px; }
+  ul, ol { margin: 0 0 6px; padding-left: 17px; }
+  li { margin-bottom: 2px; }
+  .eyebrow { text-transform: uppercase; letter-spacing: 0.08em; font-size: 8pt; color: var(--brand); font-weight: 700; }
+  .meta { color: var(--muted); font-size: 9.5pt; }
+  .cover { padding: 2px 0 8px; border-bottom: 1px solid var(--line); }
+  .small { font-size: 8.8pt; color: var(--muted); }
+  .num { font-variant-numeric: tabular-nums; }
+  .pagebreak { break-before: page; }
+  .box { background: var(--soft); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; margin: 10px 0; break-inside: avoid; }
+  .box.amber { background: var(--amber-soft); border-color: var(--amber-line); }
+  .box h4 { margin: 0 0 5px; font-size: 10.5pt; }
+  .box ul { margin: 0; }
+  table { width: 100%; border-collapse: collapse; margin: 6px 0 10px; font-size: 9pt; }
+  th, td { border-bottom: 1px solid var(--line); padding: 5px 6px; text-align: left; vertical-align: top; }
+  th { background: var(--soft); font-weight: 600; }
+  tr { break-inside: avoid; }
+
+  /* datas-chave */
+  .keys { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 8px 0 10px; }
+  .key { border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; }
+  .key .d { font-size: 13pt; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .key .l { font-size: 8.5pt; color: var(--muted); }
+  .key.go { background: var(--brand); border-color: var(--brand); color: #fff; }
+  .key.go .l { color: #d6f0de; }
+
+  /* linha do tempo */
+  .gantt { display: grid; grid-template-columns: 40mm repeat(24, minmax(0, 1fr)); row-gap: 2px; margin: 4px 0 6px; }
+  .g-month { grid-row: 1; font-size: 7.5pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; border-left: 1px solid var(--muted); padding-left: 3px; white-space: nowrap; }
+  .g-day { grid-row: 2; font-size: 6.5pt; color: var(--muted); padding-left: 2px; border-left: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+  .g-col { border-left: 1px solid var(--line); z-index: 0; }
+  .g-col.hol { background: var(--hol); }
+  .g-label { grid-column: 1; align-self: center; line-height: 1.12; padding-right: 6px; }
+  .g-label strong { display: block; font-size: 8.3pt; }
+  .g-label span { display: block; font-size: 7.3pt; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .g-label.sub { font-size: 7.3pt; color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; }
+  .g-bar { align-self: center; height: 15px; border-radius: 3px; margin: 0 1px; z-index: 2; font-size: 7pt; line-height: 15px; padding: 0 5px; white-space: nowrap; overflow: hidden; }
+  .b-phase { background: var(--brand); }
+  .b-pause { background: repeating-linear-gradient(135deg, var(--pause) 0 2px, transparent 2px 5px); border: 1px solid var(--pause); }
+  .b-pilot { background: var(--amber); color: #fff; font-weight: 600; }
+  .b-pilot2 { background: var(--amber-soft); border: 1px solid var(--amber-line); color: var(--amber); font-weight: 600; line-height: 13px; }
+  .b-sales { background: var(--blue-soft); border: 1px dashed var(--blue); color: var(--blue); font-weight: 600; line-height: 13px; }
+  .b-launch { background: var(--blue); color: #fff; text-align: center; padding: 0; font-weight: 700; }
+  .g-hol { font-size: 7pt; color: var(--muted); padding-left: 2px; white-space: nowrap; align-self: center; z-index: 3; }
+  .g-hol span { background: #fff; padding: 0 2px; }
+  .g-hol.right { text-align: right; padding: 0 2px 0 0; }
+  .g-line { border-left: 1.5px dashed var(--amber); width: 0; justify-self: start; z-index: 1; }
+  .g-mark { font-size: 7.5pt; font-weight: 700; color: var(--amber); padding-left: 4px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .g-mark.right { text-align: right; padding: 0 4px 0 0; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 8pt; color: var(--muted); margin-bottom: 4px; }
+  .legend i { display: inline-block; width: 14px; height: 8px; border-radius: 2px; margin-right: 4px; }
+
+  /* fases */
+  .phase { border: 1px solid var(--line); border-radius: 8px; padding: 11px 14px 9px; margin: 10px 0; break-inside: avoid; }
+  .ph-head { display: flex; align-items: baseline; gap: 9px; flex-wrap: wrap; margin-bottom: 7px; }
+  .ph-num { font-size: 7.5pt; font-weight: 700; color: #fff; background: var(--brand); border-radius: 4px; padding: 1px 7px; text-transform: uppercase; letter-spacing: 0.06em; }
+  .ph-num.later { background: var(--muted); }
+  .ph-date { margin-left: auto; font-size: 9pt; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .goal { background: var(--brand-soft); border-radius: 6px; padding: 6px 10px; margin-bottom: 6px; }
+  .weeks { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
+  .wk-t { font-size: 8pt; font-weight: 700; color: var(--brand); text-transform: uppercase; letter-spacing: 0.05em; margin: 4px 0 2px; }
+  .done { font-size: 9.3pt; margin: 5px 0 0; }
+  .mile { font-size: 9.3pt; margin: 4px 0 0; color: var(--amber); }
+  .pause { border: 1px dashed var(--pause); border-radius: 8px; padding: 7px 14px; margin: 10px 0; color: var(--muted); font-size: 9.3pt; }
+</style>
+</head>
+<body>
+
+<div class="cover">
+  <div class="eyebrow">Cronograma de implantação · uso interno · versão de 09/12/2026</div>
+  <h1>Atendimento no Clica Aí</h1>
+  <p class="meta">De dezembro/2026 a maio/2027, o plano para os nossos clientes atenderem os clientes deles pelo painel, em equipe, sem perder a força nas campanhas. Junta os planos de junho e julho e o estudo da Escalla, atualizados com o estado atual do sistema.</p>
+</div>
+
+<h2>1. Resumo</h2>
+<p><strong>Objetivo:</strong> transformar a caixa de entrada atual, que hoje só mostra o que chegou, em um atendimento completo. A equipe do cliente responde pelo painel, divide as conversas por setor, conta com a IA e acompanha a qualidade. As campanhas continuam sendo o coração do produto; o atendimento cuida de quem responde a elas e de quem chega por conta própria.</p>
+
+<div class="keys">
+  <div class="key"><div class="d">14/12/2026</div><div class="l">Início</div></div>
+  <div class="key"><div class="d">01/02/2027</div><div class="l">Primeiro piloto</div></div>
+  <div class="key"><div class="d">29/03/2027</div><div class="l">Pré-venda (opcional)</div></div>
+  <div class="key go"><div class="d">24/05/2027</div><div class="l">Lançamento oficial</div></div>
+</div>
+
+<div class="gantt" id="gantt" role="img" aria-label="Linha do tempo: Fase 0 em dezembro, pausa nas festas, Fases 1 a 6 de janeiro a maio de 2027, pilotos a partir de fevereiro e lançamento em 24 de maio de 2027"></div>
+<div class="legend">
+  <span><i style="background:var(--brand)"></i>desenvolvimento</span>
+  <span><i style="background:var(--amber)"></i>clientes piloto usando</span>
+  <span><i style="background:var(--blue-soft);border:1px dashed var(--blue)"></i>vendas</span>
+  <span><i style="background:var(--hol);border:1px solid var(--line)"></i>semana com feriado</span>
+  <span>linhas tracejadas: marcos</span>
+</div>
+
+<div class="box amber">
+  <h4>O que mudou desde os planos de junho e julho</h4>
+  <ul>
+    <li><strong>Nada de atendimento foi construído desde julho:</strong> a base continua a mesma daqueles planos, que foram aproveitados aqui.</li>
+    <li><strong>Servidor próprio rodando o WhatsApp: não recomendo.</strong> O estudo de julho sugeria isso, mas a ideia já tinha sido testada em abril/2026: o WhatsApp bloqueou a conexão vinda de servidores na nuvem, e por isso nasceu o app para computador. Para atender 24 horas sem computador ligado, o caminho seguro é o WhatsApp oficial, previsto para depois do lançamento.</li>
+    <li><strong>A Meta passou a cobrar as respostas de atendimento em 01/10/2026.</strong> Cada número tem 1.000 respostas grátis por mês; depois, cerca de R$ 0,04 por resposta no Brasil. Continua barato para atendimento, mas deixou de ser de graça.</li>
+    <li><strong>Encontrei um risco no código.</strong> O SAIR automático coloca na lista negra quem escreve, por exemplo, "cancelar meu pedido" ou "parar a cobrança". Nas campanhas isso é o esperado; no atendimento, não. A correção entra na Fase 1.</li>
+  </ul>
+</div>
+
+<h2>2. Ponto de partida</h2>
+<p>O que o sistema já faz hoje e o que falta para ser uma ferramenta de atendimento.</p>
+<table>
+  <tr><th style="width:50%">Hoje (09/12/2026)</th><th>Para atender de verdade</th></tr>
+  <tr><td>As mensagens recebidas ficam salvas, mas só o texto: de foto e áudio aparece apenas a legenda.</td><td>Conversa completa, com fotos, áudios, vídeos e documentos.</td></tr>
+  <tr><td>A caixa de entrada serve só para ler e atualiza a cada 30 segundos. Para responder, alguém abre o WhatsApp no celular.</td><td>Responder pelo painel, com a mensagem nova aparecendo na hora.</td></tr>
+  <tr><td>O bot com IA sabe passar o cliente para uma pessoa, mas a conversa não chega a ninguém: só muda de situação.</td><td>Fila de atendimento, com aviso para a equipe.</td></tr>
+  <tr><td>Um login por conta.</td><td>Equipe, cada pessoa com seu login e seu perfil de acesso.</td></tr>
+  <tr><td>O bot respeita um horário de funcionamento.</td><td>Setores, menu de boas-vindas, distribuição automática e feriados.</td></tr>
+  <tr><td>O app fica na bandeja do Windows (perto do relógio), mas não abre sozinho quando o computador liga.</td><td>App que liga sozinho e avisa quando cai.</td></tr>
+  <tr><td>O SAIR automático vale para qualquer mensagem.</td><td>SAIR automático só para resposta de campanha; no atendimento, quem decide é o atendente.</td></tr>
+  <tr><td>Servidor pago já previsto na configuração (plano que não "dorme").</td><td>Nada a mudar para começar.</td></tr>
+</table>
+
+<h2>3. As fases, uma a uma</h2>
+<p class="small">As Fases 0 a 2 estão detalhadas por semana. As seguintes trazem a lista do que entra e serão detalhadas antes de começar, com o que aprendermos nos pilotos.</p>
+
+<section class="phase">
+  <div class="ph-head"><span class="ph-num">Fase 0</span><h3>Preparação</h3><span class="ph-date">14/12 → 23/12/2026 · 2 semanas</span></div>
+  <p class="goal"><strong>No fim desta fase:</strong> o app liga sozinho e avisa quando cai, e as decisões para começar estão tomadas.</p>
+  <ul>
+    <li><strong>App sempre ligado</strong> (chega pela atualização automática): abre quando o Windows liga e reconecta os números; não deixa o computador entrar em suspensão enquanto houver número conectado; e o dono recebe um e-mail quando o app fica fora do ar por mais de 10 minutos no horário de trabalho.</li>
+    <li><strong>Decisões de dezembro</strong> (seção 4): planos e preço, clientes piloto e interesse no WhatsApp oficial. Se houver interesse, começar já a verificação da empresa na Meta, que é papelada e leva semanas.</li>
+    <li>Confirmar no painel do Render que o servidor está no plano pago, que não "dorme", e conferir o backup do banco de dados.</li>
+    <li>Atualizar o desenho técnico de junho para a Fase 1.</li>
+  </ul>
+  <p class="done"><strong>Pronto quando:</strong> depois de reiniciar o computador, os números voltam sozinhos; ao fechar o app, chega o e-mail de aviso.</p>
+</section>
+
+<div class="pause"><strong>Pausa de festas · 24/12/2026 → 03/01/2027.</strong> Só correções urgentes.</div>
+
+<section class="phase">
+  <div class="ph-head"><span class="ph-num">Fase 1</span><h3>Caixa de entrada que responde</h3><span class="ph-date">04/01 → 29/01/2027 · 4 semanas</span></div>
+  <p class="goal"><strong>No fim desta fase:</strong> o dono atende os clientes pelo painel, como no WhatsApp Web, sem precisar do celular.</p>
+  <div class="weeks">
+    <div>
+      <div class="wk-t">Semanas 1 e 2 · 04/01 a 15/01</div>
+      <ul>
+        <li>Uma conversa por cliente e por número, com tudo junto: o que o cliente escreveu, as campanhas que recebeu e as respostas do bot e da equipe.</li>
+        <li>Responder pelo painel, com os ✓✓ de entrega.</li>
+        <li>Conversa aberta ou resolvida; volta a abrir sozinha quando o cliente escreve de novo.</li>
+        <li>As mensagens recebidas até hoje entram como histórico.</li>
+        <li>Busca por nome e telefone.</li>
+        <li>SAIR automático só para resposta de campanha.</li>
+      </ul>
+    </div>
+    <div>
+      <div class="wk-t">Semanas 3 e 4 · 18/01 a 29/01</div>
+      <ul>
+        <li>Fotos, áudios, vídeos e documentos: receber, ver e ouvir no painel, e enviar. Vem com uma atualização automática do app.</li>
+        <li>Mensagem nova aparece na hora, com som, aviso do navegador e contador no menu.</li>
+        <li>Conversa que o bot passa para uma pessoa aparece em destaque. Quando alguém responde, o bot para de responder naquela conversa.</li>
+        <li>Ao lado da conversa, os dados do contato: etiquetas, campanhas recebidas e observações.</li>
+        <li>Tela que funciona no navegador do celular.</li>
+      </ul>
+    </div>
+  </div>
+  <p class="done"><strong>Pronto quando:</strong> um dia inteiro de atendimento real da nossa operação é feito só pelo painel.</p>
+  <p class="mile">◆ <strong>01/02 · Piloto 1:</strong> nossa operação e 1 ou 2 clientes de confiança; o dono de cada conta atende.</p>
+</section>
+
+<section class="phase">
+  <div class="ph-head"><span class="ph-num">Fase 2</span><h3>Equipe</h3><span class="ph-date">01/02 → 26/02/2027 · 4 semanas, com Carnaval</span></div>
+  <p class="goal"><strong>No fim desta fase:</strong> várias pessoas atendem a mesma conta, cada uma com seu login.</p>
+  <div class="weeks">
+    <div>
+      <div class="wk-t">Semanas 1 e 2 · 01/02 a 12/02</div>
+      <ul>
+        <li>Convidar atendentes por e-mail; cada um cria a própria senha.</li>
+        <li>Perfis: Dono (tudo), Supervisor (atendimento e relatórios) e Atendente (só atendimento). Campanhas, planos e configurações continuam só com o dono.</li>
+        <li>Um acesso por vez por pessoa, como hoje, para ninguém compartilhar senha.</li>
+        <li>Quantidade de atendentes definida pelo plano.</li>
+      </ul>
+    </div>
+    <div>
+      <div class="wk-t">Semanas 3 e 4 · 15/02 a 26/02</div>
+      <ul>
+        <li>Assumir, transferir para um colega, devolver para a fila e encerrar com motivo.</li>
+        <li>Abas "Minhas", "Sem responsável" e "Todas".</li>
+        <li>Notas internas que o cliente não vê, com menção a colegas.</li>
+        <li>Respostas rápidas com atalho "/".</li>
+        <li>Nome do atendente no início da mensagem (opcional).</li>
+        <li>Atendente online ou ausente, e registro de quem fez o quê.</li>
+      </ul>
+    </div>
+  </div>
+  <p class="done"><strong>Pronto quando:</strong> duas ou mais pessoas atendem ao mesmo tempo no piloto, sem que um cliente receba duas respostas.</p>
+  <p class="mile">◆ <strong>01/03 · Piloto 2:</strong> 3 a 5 clientes, já com equipe.</p>
+</section>
+
+<section class="phase">
+  <div class="ph-head"><span class="ph-num">Fase 3</span><h3>Setores e distribuição</h3><span class="ph-date">01/03 → 19/03/2027 · 3 semanas</span></div>
+  <p class="goal"><strong>No fim desta fase:</strong> cada conversa chega sozinha à pessoa certa.</p>
+  <ul>
+    <li>Setores (por exemplo Vendas, Suporte e Financeiro), cada um com seus atendentes.</li>
+    <li>Menu automático de boas-vindas ("1 para Vendas, 2 para Suporte") que leva ao setor.</li>
+    <li>Distribuição em rodízio entre quem está online, com limite de conversas por atendente.</li>
+    <li>Horário de atendimento e feriados por setor, com mensagem automática fora do horário.</li>
+    <li>Aviso ao supervisor quando um cliente espera mais que o tempo combinado.</li>
+    <li>Cada número marcado como "Atendimento" ou "Campanha": o número de atendimento fica protegido de disparo em massa.</li>
+    <li>Quem responde uma campanha cai no setor escolhido na própria campanha, já com a etiqueta dela.</li>
+  </ul>
+  <p class="done"><strong>Pronto quando:</strong> no piloto, as conversas novas são distribuídas sem ninguém escolher manualmente.</p>
+  <p class="mile">◆ <strong>29/03 · Pré-venda</strong> (opcional, decisão 4).</p>
+</section>
+
+<section class="phase">
+  <div class="ph-head"><span class="ph-num">Fase 4</span><h3>IA trabalhando com a equipe</h3><span class="ph-date">22/03 → 16/04/2027 · 4 semanas, com Sexta-feira Santa</span></div>
+  <p class="goal"><strong>No fim desta fase:</strong> a IA atende primeiro e entrega a conversa para uma pessoa na hora certa.</p>
+  <ul>
+    <li>Escolher quando a IA atende: o dia todo, só fora do horário ou só em alguns setores.</li>
+    <li>Passagem para uma pessoa com resumo da conversa, e botão "devolver para a IA".</li>
+    <li>Base de conhecimento: o cliente cola textos ou envia PDFs com preços, endereço e regras.</li>
+    <li>Qualificação: a IA faz 2 ou 3 perguntas e marca o contato como quente, morno ou frio.</li>
+    <li>Retomada de quem parou de responder, com limite de tentativas.</li>
+    <li>Sugestão de resposta: a IA escreve, o atendente revisa e envia.</li>
+    <li>Franquia de IA por plano, com contador de uso. Hoje todo o custo da IA é nosso.</li>
+  </ul>
+  <p class="done"><strong>Pronto quando:</strong> em 30 conversas reais do piloto, nenhuma passagem para uma pessoa se perde e o atendente sempre recebe o resumo.</p>
+</section>
+
+<section class="phase">
+  <div class="ph-head"><span class="ph-num">Fase 5</span><h3>Satisfação e relatórios</h3><span class="ph-date">19/04 → 07/05/2027 · 3 semanas, com Tiradentes</span></div>
+  <p class="goal"><strong>No fim desta fase:</strong> o dono enxerga a qualidade do atendimento e o resultado das campanhas.</p>
+  <ul>
+    <li>Pesquisa de satisfação ao encerrar (nota de 1 a 5), com média por atendente e por setor.</li>
+    <li>Tempo até a primeira resposta, tempo médio de atendimento, conversas por atendente e por setor, motivos de encerramento.</li>
+    <li>Mapa de calor de dias e horários, que também ajuda a escolher o horário das campanhas.</li>
+    <li>Resultado por campanha: quantos responderam, quantos viraram conversa e quantos compraram (o atendente marca a venda).</li>
+    <li>Painel do supervisor ao vivo: fila, quem está online e quem espera há mais tempo.</li>
+    <li>Exportar conversas em planilha ou PDF.</li>
+  </ul>
+  <p class="done"><strong>Pronto quando:</strong> os números do relatório batem com uma contagem manual de um dia do piloto.</p>
+</section>
+
+<section class="phase">
+  <div class="ph-head"><span class="ph-num">Fase 6</span><h3>Lançamento</h3><span class="ph-date">10/05 → 21/05/2027 · 2 semanas</span></div>
+  <p class="goal"><strong>No fim desta fase:</strong> o atendimento está à venda para todos.</p>
+  <ul>
+    <li>Plano novo com preço por atendente, liberado pelo painel de administração (a cobrança continua manual, como hoje).</li>
+    <li>Página de vendas com telas reais e depoimentos dos pilotos.</li>
+    <li>Guia atualizado e vídeos curtos: primeiro acesso, convidar a equipe, setores e IA.</li>
+    <li>Termos de uso e política de privacidade atualizados: acesso dos atendentes aos dados, uso de IA e prazo de guarda das conversas e dos arquivos.</li>
+    <li>Implantação assistida como serviço pago, se aprovada (decisão 7).</li>
+    <li>Revisão da capacidade do servidor e do banco de dados.</li>
+  </ul>
+  <p class="mile">◆ <strong>24/05 · Lançamento oficial.</strong></p>
+</section>
+
+<section class="phase">
+  <div class="ph-head"><span class="ph-num later">Depois</span><h3>Depois do lançamento</h3><span class="ph-date">a partir de junho/2027</span></div>
+  <p>Ordem sugerida, a confirmar com o que os pilotos mais pedirem:</p>
+  <ol>
+    <li><strong>WhatsApp oficial (API da Meta)</strong> para o número principal de atendimento: funciona 24 horas sem computador ligado e sem risco de bloqueio. Depois dele, Instagram e Messenger na mesma caixa de entrada.</li>
+    <li>Funil de vendas em colunas, ligado às conversas.</li>
+    <li>Automações prontas, como "respondeu a campanha → etiqueta → avisa o atendente".</li>
+    <li>Cobrança automática por cartão ou Pix recorrente, com preço por atendente.</li>
+    <li>Notificações no celular e API para integrar outros sistemas.</li>
+  </ol>
+</section>
+
+<h2>4. Decisões e até quando</h2>
+<p>Cada data é o limite para a decisão não atrasar a fase que depende dela.</p>
+<table>
+  <tr><th style="width:4%">#</th><th style="width:20%">Decisão</th><th style="width:15%">Até</th><th>Minha recomendação</th></tr>
+  <tr><td>1</td><td>Planos e preço</td><td class="num">23/12 (rascunho)<br>10/05 (final)</td><td>Starter e Pro ganham a caixa de entrada com resposta, para o dono. Um plano novo, "Equipe", traz atendentes, setores, distribuição, IA com passagem para uma pessoa e relatórios. <span class="small">Sugestão para discutir: a partir de R$ 197/mês com 3 atendentes e R$ 29,90 por atendente extra. Referência: a Escalla cobra R$ 249 no plano de entrada com IA e R$ 39,90 a R$ 59,90 por usuário extra, sem campanhas.</span></td></tr>
+  <tr><td>2</td><td>Clientes piloto</td><td class="num">23/12</td><td>Começar pelas campanhas que nós mesmos rodamos no sistema, mais 1 ou 2 clientes de confiança em fevereiro; 3 a 5 clientes com equipe em março. Em troca: preço de lançamento e depoimento.</td></tr>
+  <tr><td>3</td><td>WhatsApp sem computador ligado</td><td class="num">23/12 (papelada)<br>19/03 (decisão)</td><td>Lançar com o app, sem custo novo, e oferecer o WhatsApp oficial depois do lançamento para o número principal de atendimento. Se houver interesse, começar a verificação da empresa na Meta ainda em dezembro. Não recomendo rodar o WhatsApp não oficial em servidor próprio: foi tentado em abril/2026 e bloqueado.</td></tr>
+  <tr><td>4</td><td>Quando abrir as vendas</td><td class="num">19/03</td><td>Pré-venda a partir de 29/03, com preço de lançamento, para quem já demonstrou interesse; divulgação ampla no lançamento de 24/05.</td></tr>
+  <tr><td>5</td><td>Custo da IA</td><td class="num">22/03</td><td>Franquia de mensagens de IA incluída em cada plano, com pacote extra à venda. Hoje a IA roda na conta da plataforma e todo o custo é nosso.</td></tr>
+  <tr><td>6</td><td>Por quanto tempo guardar as conversas</td><td class="num">10/05</td><td>Texto das conversas enquanto a conta estiver ativa; fotos, áudios e documentos por 12 meses. Entra nos termos de uso.</td></tr>
+  <tr><td>7</td><td>Implantação assistida</td><td class="num">10/05</td><td>Oferecer como serviço pago opcional: configurar setores, menu e IA e treinar a equipe numa chamada.</td></tr>
+</table>
+
+<h2>5. Custos de infraestrutura</h2>
+<p>Para começar, o atendimento não exige servidor novo. Valores do estudo de julho/2026 (câmbio de R$ 5,70 por dólar), a conferir na época de cada mudança.</p>
+<table>
+  <tr><th style="width:34%">Item</th><th style="width:28%">Quando</th><th>Custo</th></tr>
+  <tr><td>Servidor (Render Starter, que não "dorme")</td><td>Já previsto</td><td class="num">~R$ 40/mês</td></tr>
+  <tr><td>Mensagens em tempo real para os atendentes</td><td>Fase 1</td><td>R$ 0 (usa a conexão que o servidor já tem)</td></tr>
+  <tr><td>Fotos, áudios e documentos (Cloudflare R2)</td><td>Fase 1</td><td>R$ 0 até 10 GB; centavos por GB depois</td></tr>
+  <tr><td>Banco de dados (Neon)</td><td>6 a 18 meses após o lançamento</td><td>R$ 0 hoje; ~R$ 108/mês quando passar de 0,4 GB</td></tr>
+  <tr><td>IA</td><td>Já existe; cresce na Fase 4</td><td>Por uso; coberto pela franquia dos planos (decisão 5)</td></tr>
+  <tr><td>Servidor maior (Render Standard)</td><td>Só com dezenas de atendentes conectados ao mesmo tempo</td><td class="num">~R$ 143/mês</td></tr>
+  <tr><td>WhatsApp oficial, se adotado</td><td>Depois do lançamento</td><td>1.000 respostas grátis por número por mês; depois, US$ 0,0068 (cerca de R$ 0,04) por resposta no Brasil. Mensagens iniciadas pela empresa (modelos) são cobradas à parte.</td></tr>
+</table>
+
+<h2>6. Riscos e cuidados</h2>
+<table>
+  <tr><th style="width:42%">Risco</th><th>Como evitar</th></tr>
+  <tr><td>Computador desligado deixa o atendimento parado: as mensagens só chegam quando o app volta, e a IA não responde nesse tempo.</td><td>App que liga sozinho e avisa por e-mail (Fase 0); aviso claro no painel; recomendar um computador só para isso; WhatsApp oficial depois do lançamento.</td></tr>
+  <tr><td>Mudar login e permissões quebrar algo nas campanhas.</td><td>Atendente só acessa o atendimento; testes das campanhas repetidos a cada entrega; novidades ligadas primeiro só para as contas piloto.</td></tr>
+  <tr><td>Duas pessoas, ou o bot e uma pessoa, respondendo o mesmo cliente.</td><td>Quem assume a conversa trava para os outros; o bot para quando alguém assume.</td></tr>
+  <tr><td>Número principal bloqueado por disparar campanha.</td><td>Números separados em "Atendimento" e "Campanha" (Fase 3).</td></tr>
+  <tr><td>SAIR automático em conversa de atendimento.</td><td>Corrigido na Fase 1.</td></tr>
+  <tr><td>Custo da IA crescer sem controle.</td><td>Franquia por plano, com contador (Fase 4).</td></tr>
+  <tr><td>Mais pessoas vendo dados pessoais (LGPD).</td><td>Perfis de acesso, registro de quem fez o quê, termos atualizados e prazo de guarda (Fases 2 e 6).</td></tr>
+  <tr><td>Testes com clientes demorarem e o cronograma escorregar.</td><td>Piloto começando pela nossa própria operação; retorno semanal dos pilotos; datas revistas no fim de cada fase.</td></tr>
+</table>
+
+<h2>7. Como vamos trabalhar</h2>
+<ul>
+  <li><strong>Entregas toda semana, já no ar, mas ligadas primeiro só para as contas piloto.</strong> Os outros clientes só veem a novidade quando a fase estiver pronta.</li>
+  <li><strong>Antes de ir ao ar,</strong> cada entrega passa por testes automáticos, inclusive das campanhas, e por teste no navegador. Tudo fica registrado no diário do projeto.</li>
+  <li><strong>No fim de cada fase,</strong> uma revisão rápida do que funcionou e do que muda na próxima. O ritmo depende mais do retorno dos pilotos do que da programação: se os testes andarem rápido, as fases encurtam.</li>
+  <li><strong>Antes de cada fase,</strong> o desenho técnico de junho (docs/plataforma-atendimento.md) é atualizado com o que aprendermos.</li>
+</ul>
+
+<h2>8. Fontes</h2>
+<p class="small">Plano técnico de junho/2026 (docs/plataforma-atendimento.md), estudo de viabilidade e custos de julho/2026 (docs/sac-viabilidade.html) e estudo Escalla × Clica Aí de dezembro/2026 (docs/estudo-escalla-x-clica-ai.pdf). Estado do sistema conferido no código em 09/12/2026. Histórico do WhatsApp em servidores na nuvem: registros do repositório de 23 e 24/04/2026. Preços da Meta: página oficial "Pricing on the WhatsApp Business Platform", consultada em 09/12/2026.</p>
+
+<script>
+(function () {
+  var START = new Date(2026, 11, 14);
+  var W = 24;
+  var MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+  function monday(i) { return new Date(START.getFullYear(), START.getMonth(), START.getDate() + 7 * i); }
+  var rows = [
+    { label: 'Fase 0 · Preparação', dates: '14/12 – 23/12', bars: [{ s: 1, e: 2, c: 'b-phase' }] },
+    { label: 'Pausa de festas', dates: '24/12 – 03/01', bars: [{ s: 3, e: 3, c: 'b-pause' }] },
+    { label: 'Fase 1 · Caixa de entrada', dates: '04/01 – 29/01', bars: [{ s: 4, e: 7, c: 'b-phase' }] },
+    { label: 'Fase 2 · Equipe', dates: '01/02 – 26/02', bars: [{ s: 8, e: 11, c: 'b-phase' }] },
+    { label: 'Fase 3 · Setores', dates: '01/03 – 19/03', bars: [{ s: 12, e: 14, c: 'b-phase' }] },
+    { label: 'Fase 4 · IA com a equipe', dates: '22/03 – 16/04', bars: [{ s: 15, e: 18, c: 'b-phase' }] },
+    { label: 'Fase 5 · Relatórios', dates: '19/04 – 07/05', bars: [{ s: 19, e: 21, c: 'b-phase' }] },
+    { label: 'Fase 6 · Lançamento', dates: '10/05 – 21/05', bars: [{ s: 22, e: 23, c: 'b-phase' }] },
+    { label: 'Clientes piloto', dates: 'a partir de 01/02', bars: [{ s: 8, e: 11, c: 'b-pilot', t: 'Piloto 1' }, { s: 12, e: 23, c: 'b-pilot2', t: 'Piloto 2 · 3 a 5 clientes com equipe' }] },
+    { label: 'Vendas', dates: 'a partir de 29/03', bars: [{ s: 16, e: 23, c: 'b-sales', t: 'pré-venda (opcional)' }, { s: 24, e: 24, c: 'b-launch', t: '★' }] }
+  ];
+  var holidays = [
+    { s: 2, e: 5, t: 'Natal e Ano Novo' },
+    { s: 9, e: 11, t: 'Carnaval' },
+    { s: 15, e: 18, t: 'Sexta-feira Santa' },
+    { s: 19, e: 21, t: 'Tiradentes' },
+    { s: 22, e: 24, t: 'Corpus Christi', right: true }
+  ];
+  var holWeeks = [2, 3, 9, 15, 19, 24];
+  var marks = [{ w: 8, t: '01/02' }, { w: 12, t: '01/03' }, { w: 16, t: '29/03' }, { w: 24, t: '24/05', right: true }];
+  var g = document.getElementById('gantt');
+  function el(cls, css, html) {
+    var d = document.createElement('div');
+    d.className = cls; d.style.cssText = css;
+    if (html != null) d.innerHTML = html;
+    g.appendChild(d); return d;
+  }
+  var firstBarRow = 3, holRow = firstBarRow + rows.length, markRow = holRow + 1;
+  var i = 0;
+  while (i < W) {
+    var m = monday(i).getMonth(), j = i;
+    while (j < W && monday(j).getMonth() === m) j++;
+    el('g-month', 'grid-column:' + (i + 2) + '/' + (j + 2), MESES[m] + (m === 11 ? ' 2026' : m === 0 ? ' 2027' : ''));
+    i = j;
+  }
+  for (var k = 0; k < W; k++) el('g-day', 'grid-column:' + (k + 2), String(monday(k).getDate()).padStart(2, '0'));
+  for (var w = 1; w <= W; w++) el('g-col' + (holWeeks.indexOf(w) >= 0 ? ' hol' : ''), 'grid-column:' + (w + 1) + ';grid-row:' + firstBarRow + '/' + (holRow + 1));
+  rows.forEach(function (r, idx) {
+    var row = firstBarRow + idx;
+    el('g-label', 'grid-row:' + row, '<strong>' + r.label + '</strong><span>' + r.dates + '</span>');
+    r.bars.forEach(function (b) { el('g-bar ' + b.c, 'grid-column:' + (b.s + 1) + '/' + (b.e + 2) + ';grid-row:' + row, b.t || ''); });
+  });
+  el('g-label sub', 'grid-row:' + holRow, 'Feriados');
+  holidays.forEach(function (h) { el('g-hol' + (h.right ? ' right' : ''), 'grid-column:' + (h.s + 1) + '/' + (h.e + 2) + ';grid-row:' + holRow, '<span>' + h.t + '</span>'); });
+  el('g-label sub', 'grid-row:' + markRow, 'Marcos');
+  marks.forEach(function (mk) {
+    el('g-line', 'grid-column:' + (mk.w + 1) + ';grid-row:' + firstBarRow + '/' + (markRow + 1));
+    el('g-mark' + (mk.right ? ' right' : ''), (mk.right ? 'grid-column:' + (mk.w - 2) + '/' + (mk.w + 1) : 'grid-column:' + (mk.w + 1) + '/' + (mk.w + 4)) + ';grid-row:' + markRow, mk.t);
+  });
+})();
+</script>
+</body>
+</html>
